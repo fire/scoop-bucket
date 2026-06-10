@@ -1,0 +1,39 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+jobs:
+  manifests:
+    name: validate manifests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate manifest JSON
+        shell: pwsh
+        run: |
+          $bad = 0
+          $n = 0
+          Get-ChildItem bucket -Filter *.json -ErrorAction SilentlyContinue | ForEach-Object {
+            $n++
+            try {
+              $m = Get-Content $_.FullName -Raw | ConvertFrom-Json
+              foreach ($field in 'version', 'description', 'homepage', 'license') {
+                if (-not $m.$field) { throw "missing required field: $field" }
+              }
+              # A manifest installs files (url/architecture) or pulls deps (a metapackage).
+              if (-not $m.architecture -and -not $m.url -and -not $m.depends) {
+                throw "manifest has neither url/architecture nor depends"
+              }
+              Write-Host "ok  $($_.Name)"
+            } catch {
+              Write-Host "ERR $($_.Name): $_"
+              $bad++
+            }
+          }
+          Write-Host "$n manifest(s) checked"
+          if ($bad -gt 0) { exit 1 }
